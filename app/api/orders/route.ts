@@ -3,6 +3,7 @@ import { supabaseServer } from '@/lib/supabase/server';
 import { sendOrderConfirmationEmail } from '@/lib/email';
 import { createClient } from "@supabase/supabase-js";
 import { DELIVERY_RATES } from "@/lib/delivery-rates";
+import { normalizePromoCode } from "@/lib/utils";
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
@@ -92,7 +93,6 @@ export async function POST(request: Request) {
       });
     }
 
-    const supabase = await supabaseServer();
     const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin) {
       return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
@@ -120,6 +120,11 @@ export async function POST(request: Request) {
       if (!product.is_active) {
         return NextResponse.json({ error: `Product is no longer available: ${product.name}` }, { status: 400 });
       }
+      // Sized products need a size; other products must not carry one (stock lives elsewhere)
+      if (product.has_sizes && !input.size) {
+        return NextResponse.json({ error: `Please choose a size for ${product.name}` }, { status: 400 });
+      }
+      if (!product.has_sizes) input.size = undefined;
     }
 
     // Compute subtotal using server-side prices
@@ -164,12 +169,15 @@ export async function POST(request: Request) {
     // Validate and compute promo discount server-side
     let promo_discount = 0;
     let validated_promo_code: string | null = null;
-    if (promo_code && typeof promo_code === 'string' && promo_code.trim()) {
+    let validated_promo_id: string | null = null;
+    const normalizedPromo = normalizePromoCode(promo_code);
+    if (normalizedPromo) {
+      // Exact match only: wildcards must not match codes the customer doesn't know
       const { data: promo } = await supabaseAdmin
         .from("promo_codes")
         .select("*")
-        .ilike("code", promo_code.trim())
-        .single();
+        .eq("code", normalizedPromo)
+        .maybeSingle();
 
       if (
         promo &&
@@ -189,6 +197,7 @@ export async function POST(request: Request) {
         }
         promo_discount = Math.round(promo_discount * 100) / 100;
         validated_promo_code = promo.code;
+        validated_promo_id = promo.id;
       }
     }
 
@@ -198,18 +207,34 @@ export async function POST(request: Request) {
       ? `${address}, ${landmark}, ${city}`
       : `${address}, ${city}`;
 
-    // Generate order number
-    const { data: lastOrder } = await supabase
-      .from("orders")
-      .select("order_number")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
+    // Reserve stock for every item in one transaction (fails if any item is short)
+    const stockItems = resolvedItems.map(item => ({
+      product_id: item.productId,
+      size: item.size ?? null,
+      quantity: item.quantity,
+    }));
+    const { error: stockError } = await supabaseAdmin.rpc("reserve_stock", { p_items: stockItems });
+    if (stockError) {
+      const match = stockError.message.match(/OUT_OF_STOCK:([^:]+):(.*)/);
+      if (match) {
+        const name = productMap.get(match[1])?.name ?? "An item";
+        const size = match[2] ? ` (size ${match[2]})` : "";
+        return NextResponse.json(
+          { error: `${name}${size} doesn't have enough stock left. Please update your cart.` },
+          { status: 409 }
+        );
+      }
+      console.error("Stock reservation error:", stockError);
+      return NextResponse.json({ error: "Failed to create order" }, { status: 500 });
+    }
+    const releaseStock = () => supabaseAdmin.rpc("release_stock", { p_items: stockItems });
 
-    let orderNumber = "1001";
-    if (lastOrder?.order_number) {
-      const lastNumber = parseInt(lastOrder.order_number);
-      orderNumber = (lastNumber + 1).toString();
+    // Sequential order number from a database sequence (no duplicates under load)
+    const { data: orderNumber, error: numberError } = await supabaseAdmin.rpc("next_order_number");
+    if (numberError || !orderNumber) {
+      console.error("Order number error:", numberError);
+      await releaseStock();
+      return NextResponse.json({ error: "Failed to create order" }, { status: 500 });
     }
 
     const orderNotes = validated_promo_code
@@ -217,16 +242,18 @@ export async function POST(request: Request) {
       : order_note;
 
     // Create order with server-computed totals
-    const { data: order, error: orderError } = await supabase
+    const { data: order, error: orderError } = await supabaseAdmin
       .from("orders")
       .insert({
         order_number: orderNumber,
         customer_name,
-        customer_email,
+        customer_email: customer_email || null,
         customer_phone,
         city,
         shipping_address,
         notes: orderNotes,
+        prepaid_amount: 0,
+        cod_amount: total,
         payment_status: 'unpaid',
         status: 'pending',
         subtotal,
@@ -239,6 +266,7 @@ export async function POST(request: Request) {
 
     if (orderError) {
       console.error("Order creation error:", orderError);
+      await releaseStock();
       return NextResponse.json(
         { error: "Failed to create order" },
         { status: 500 }
@@ -256,71 +284,38 @@ export async function POST(request: Request) {
       total_price: item.unit_price * item.quantity,
     }));
 
-    const { error: itemsError } = await supabase
+    const { error: itemsError } = await supabaseAdmin
       .from("order_items")
       .insert(orderItems);
 
     if (itemsError) {
       console.error("Order items creation error:", itemsError);
-      await supabase.from("orders").delete().eq("id", order.id);
+      await supabaseAdmin.from("orders").delete().eq("id", order.id);
+      await releaseStock();
       return NextResponse.json(
         { error: "Failed to create order items" },
         { status: 500 }
       );
     }
 
-    // Decrease stock for each item
-    for (const item of resolvedItems) {
-      try {
-        const product = productMap.get(item.productId)!;
-        if (product.has_sizes && item.size) {
-          const { data: variant } = await supabase
-            .from("product_variants")
-            .select("stock")
-            .eq("product_id", item.productId)
-            .eq("size", item.size)
-            .single();
-
-          if (variant) {
-            await supabase
-              .from("product_variants")
-              .update({ stock: Math.max(0, variant.stock - item.quantity) })
-              .eq("product_id", item.productId)
-              .eq("size", item.size);
-          }
-        } else {
-          const { data: productData } = await supabase
-            .from("products")
-            .select("stock")
-            .eq("id", item.productId)
-            .single();
-
-          if (productData) {
-            await supabase
-              .from("products")
-              .update({ stock: Math.max(0, productData.stock - item.quantity) })
-              .eq("id", item.productId);
-          }
-        }
-      } catch (stockError) {
-        console.error(`Failed to update stock for product ${item.productId}:`, stockError);
-      }
-    }
-
     // Increment promo code usage if one was validated
-    if (validated_promo_code && promo_discount > 0) {
+    if (validated_promo_id && promo_discount > 0) {
       try {
-        const { data: currentPromo } = await supabaseAdmin
-          .from('promo_codes')
-          .select('used_count')
-          .ilike('code', validated_promo_code)
-          .single();
-
-        if (currentPromo) {
-          await supabaseAdmin
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const { data: currentPromo } = await supabaseAdmin
+            .from('promo_codes')
+            .select('used_count')
+            .eq('id', validated_promo_id)
+            .single();
+          if (!currentPromo) break;
+          // Only succeeds if nobody else incremented in between
+          const { data: updated } = await supabaseAdmin
             .from('promo_codes')
             .update({ used_count: currentPromo.used_count + 1 })
-            .ilike('code', validated_promo_code);
+            .eq('id', validated_promo_id)
+            .eq('used_count', currentPromo.used_count)
+            .select('id');
+          if (updated && updated.length > 0) break;
         }
       } catch (promoError) {
         console.error("Failed to increment promo code usage:", promoError);

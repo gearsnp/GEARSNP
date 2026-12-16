@@ -14,13 +14,16 @@ export async function POST(request: NextRequest) {
 
     const event_id = formData.get("event_id") as string;
     const customer_name = formData.get("customer_name") as string;
-    const customer_email = formData.get("customer_email") as string;
-    const customer_phone = formData.get("customer_phone") as string;
+    const customer_email = ((formData.get("customer_email") as string) ?? "").trim().toLowerCase();
+    const customer_phone = ((formData.get("customer_phone") as string) ?? "").trim();
     const quantity = parseInt(formData.get("quantity") as string, 10) || 1;
     const payment_proof = formData.get("payment_proof") as File | null;
 
     if (!event_id || !customer_name || !customer_email || !customer_phone) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+    if (quantity < 1 || quantity > 10) {
+      return NextResponse.json({ error: "You can book between 1 and 10 tickets" }, { status: 400 });
     }
 
     // Fetch the event
@@ -47,6 +50,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Payment proof is required" }, { status: 400 });
     }
 
+    // Free events: one booking per email/phone, so free tickets (and their promo perks) can't be farmed
+    if (isFree) {
+      const [{ count: byEmail }, { count: byPhone }] = await Promise.all([
+        supabaseAdmin.from("ticket_bookings").select("id", { count: "exact", head: true })
+          .eq("event_id", event_id).eq("customer_email", customer_email).neq("payment_status", "rejected"),
+        supabaseAdmin.from("ticket_bookings").select("id", { count: "exact", head: true })
+          .eq("event_id", event_id).eq("customer_phone", customer_phone).neq("payment_status", "rejected"),
+      ]);
+      if ((byEmail ?? 0) > 0 || (byPhone ?? 0) > 0) {
+        return NextResponse.json(
+          { error: "You've already registered for this event. Check your email for your tickets." },
+          { status: 409 }
+        );
+      }
+    }
+
     // Check capacity (sum quantities, not rows)
     if (event.ticket_capacity) {
       const { data: bookedData } = await supabaseAdmin
@@ -64,14 +83,26 @@ export async function POST(request: NextRequest) {
     // Upload payment proof
     let payment_proof_url: string | null = null;
     if (payment_proof && payment_proof.size > 0) {
+      const allowedTypes: Record<string, string> = {
+        "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+        "image/heic": "heic", "image/heif": "heif", "image/gif": "gif", "application/pdf": "pdf",
+      };
+      const fileExt = allowedTypes[payment_proof.type];
+      if (!fileExt) {
+        return NextResponse.json({ error: "Payment proof must be an image (JPG, PNG, WEBP, HEIC) or PDF" }, { status: 400 });
+      }
+      if (payment_proof.size > 10 * 1024 * 1024) {
+        return NextResponse.json({ error: "Payment proof must be under 10 MB" }, { status: 400 });
+      }
+
       // Ensure bucket exists
       await supabaseAdmin.storage.createBucket("payment-proofs", { public: true }).catch(() => {});
 
-      const fileExt = payment_proof.name.split(".").pop() ?? "jpg";
-      const fileName = `${event_id}-${Date.now()}.${fileExt}`;
+      // Random, unguessable name: the bucket is public, so the URL is the only protection
+      const fileName = `${event_id}/${crypto.randomUUID()}.${fileExt}`;
       const { error: uploadError } = await supabaseAdmin.storage
         .from("payment-proofs")
-        .upload(fileName, payment_proof, { cacheControl: "3600", upsert: false });
+        .upload(fileName, payment_proof, { cacheControl: "3600", upsert: false, contentType: payment_proof.type });
 
       if (uploadError) {
         console.error("Storage upload error:", uploadError);

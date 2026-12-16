@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { requireStaff } from "@/lib/auth";
 
 // GET /api/ticket-bookings/verify?token=<qr_token>
 export async function GET(request: NextRequest) {
   try {
+    // Returns customer contact details, so only door staff (logged-in admin/staff) may verify
+    const auth = await requireStaff();
+    if ("response" in auth) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const token = searchParams.get("token");
     if (!token) return NextResponse.json({ error: "Token is required" }, { status: 400 });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { normalizePromoCode } from "@/lib/utils";
 
 // POST /api/promo-codes/validate - Validate and calculate discount
 export async function POST(request: NextRequest) {
@@ -36,11 +37,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Find the promo code (without is_active filter to check status properly)
+    const normalizedCode = normalizePromoCode(code);
+    if (!normalizedCode) {
+      return NextResponse.json({ valid: false, message: "Invalid promo code" });
+    }
+
+    // Exact match only: wildcards must not match codes the customer doesn't know
     const { data: promo, error } = await supabaseAdmin
       .from("promo_codes")
       .select("*")
-      .ilike("code", code)
-      .single();
+      .eq("code", normalizedCode)
+      .maybeSingle();
 
     if (error || !promo) {
       return NextResponse.json({

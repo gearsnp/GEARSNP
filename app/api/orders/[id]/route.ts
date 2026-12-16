@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { supabaseServer } from "@/lib/supabase/server";
+import { requireStaff } from "@/lib/auth";
 import { sendShippingConfirmationEmail } from "@/lib/email";
 
 // Force dynamic rendering
@@ -13,7 +13,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const supabase = await supabaseServer();
+    const auth = await requireStaff();
+    if ("response" in auth) return auth.response;
+    const supabase = auth.supabase;
 
     const { data: order, error } = await supabase
       .from("orders")
@@ -73,20 +75,13 @@ export async function PATCH(
       sent_to_delivery_at
     } = body;
 
-    const supabase = await supabaseServer();
+    const auth = await requireStaff();
+    if ("response" in auth) return auth.response;
+    const supabase = auth.supabase;
 
-    // Check if status is being changed to shipping and we have gaaubesi_order_id
-    const shouldSendShippingEmail = 
-      status === "shipping" && 
-      gaaubesi_order_id && 
-      customer_email;
-    
-    console.log("Email check:", { 
-      status, 
-      gaaubesi_order_id, 
-      customer_email, 
-      shouldSendShippingEmail 
-    });
+    // Send the shipping email when an order is handed to the courier.
+    // The recipient comes from the saved order, so bulk sends (which don't pass an email) work too.
+    const shouldSendShippingEmail = status === "shipping" && !!gaaubesi_order_id;
 
     // Update order fields
     const updateData: Record<string, string | number | null> = {};
@@ -173,7 +168,7 @@ export async function PATCH(
     }
 
     // Send shipping confirmation email if order is being shipped
-    if (shouldSendShippingEmail) {
+    if (shouldSendShippingEmail && order.customer_email) {
       try {
         // Fetch order items for email
         const { data: items } = await supabase
@@ -224,7 +219,9 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const supabase = await supabaseServer();
+    const auth = await requireStaff();
+    if ("response" in auth) return auth.response;
+    const supabase = auth.supabase;
 
     // Delete order (order_items will be automatically deleted due to CASCADE)
     const { error } = await supabase

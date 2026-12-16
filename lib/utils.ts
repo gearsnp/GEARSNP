@@ -25,3 +25,14 @@ export function formatNepaliCurrency(amount: number | null | undefined): string 
 export function parseNepaliCurrency(formatted: string): number {
   return parseFloat(formatted.replace(/[^0-9.]/g, ''));
 }
+
+/**
+ * Normalizes customer-entered promo codes for an exact match.
+ * Codes are stored uppercase; returns null for anything outside A-Z, 0-9, "-" and "_"
+ * so input can never act as a wildcard pattern.
+ */
+export function normalizePromoCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z0-9_-]{1,50}$/.test(code) ? code : null;
+}

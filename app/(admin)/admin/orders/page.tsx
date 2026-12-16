@@ -48,11 +48,16 @@ interface Order {
   payment_status: string;
   total: number;
   cod_amount: number | null;
+  prepaid_amount: number | null;
   created_at: string;
   gaaubesi_order_id: string | null;
   admin_note: string | null;
   order_items: OrderItem[];
 }
+
+// Cash the courier should collect: total minus anything prepaid
+const codDue = (order: Pick<Order, "total" | "prepaid_amount">) =>
+  Math.max(0, Number(order.total) - Number(order.prepaid_amount || 0));
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -187,7 +192,7 @@ export default function OrdersPage() {
           receiver_name: order.customer_name,
           receiver_address: order.shipping_address,
           receiver_number: order.customer_phone,
-          cod_charge: order.cod_amount || order.total,
+          cod_charge: codDue(order),
           Package_access: "Can't Open",
           delivery_type: "Pickup",
           remarks: order.admin_note || "",
@@ -355,7 +360,7 @@ export default function OrdersPage() {
                       </div>
                     </TableCell>
                     <TableCell className="font-semibold">
-                      {formatNepaliCurrency(parseFloat((order.cod_amount || order.total).toString()))}
+                      {formatNepaliCurrency(codDue(order))}
                     </TableCell>
                     <TableCell>
                       <Select
@@ -492,7 +497,7 @@ export default function OrdersPage() {
                       </div>
                       <div className="flex justify-between font-semibold">
                         <span className="text-muted-foreground">COD:</span>
-                        <span>{formatNepaliCurrency(parseFloat((order.cod_amount || order.total).toString()))}</span>
+                        <span>{formatNepaliCurrency(codDue(order))}</span>
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-muted-foreground">Status:</span>

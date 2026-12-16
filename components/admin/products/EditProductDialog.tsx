@@ -46,15 +46,16 @@ const productSchema = z.object({
   team_id: z.string().uuid("Select a team").optional().nullable(),
   short_description: z.string().optional(),
   description: z.string().optional(),
-  base_price: z.coerce.number().min(0, "Price must be 0 or greater"),
-  compare_at_price: z.coerce.number().min(0).nullable().optional(),
-  stock: z.coerce.number().int().min(0, "Stock must be 0 or greater"),
+  base_price: z.coerce.number<string | number>().min(0, "Price must be 0 or greater"),
+  compare_at_price: z.coerce.number<string | number>().min(0).nullable().optional(),
+  stock: z.coerce.number<string | number>().int().min(0, "Stock must be 0 or greater"),
   is_featured: z.boolean(),
   is_active: z.boolean(),
   free_delivery: z.boolean(),
 });
 
-type ProductFormValues = z.infer<typeof productSchema>;
+type ProductFormInput = z.input<typeof productSchema>;
+type ProductFormValues = z.output<typeof productSchema>;
 
 interface Category {
   id: string;
@@ -99,8 +100,7 @@ export function EditProductDialog({ product }: EditProductDialogProps) {
   const [existingImages, setExistingImages] = useState<{id: string; image_url: string; sort_order: number}[]>([]);
   const [imagesToDelete, setImagesToDelete] = useState<string[]>([]);
 
-  const form = useForm<ProductFormValues>({
-    // @ts-expect-error - z.coerce creates unknown type but works correctly at runtime
+  const form = useForm<ProductFormInput, unknown, ProductFormValues>({
     resolver: zodResolver(productSchema),
     defaultValues: {
       name: product.name,
@@ -247,7 +247,6 @@ export function EditProductDialog({ product }: EditProductDialogProps) {
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          {/* @ts-expect-error - z.coerce type inference issue */}
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <FormField

@@ -38,18 +38,20 @@ export async function PATCH(
         return NextResponse.json({ error: "Booking not found" }, { status: 404 });
       }
 
-      if (booking.payment_status === "approved") {
-        return NextResponse.json({ error: "Already approved" }, { status: 400 });
-      }
-
-      // Update status
-      const { error: updateError } = await supabaseAdmin
+      // Conditional update: only one request can flip it to approved, so a double click
+      // can't create duplicate QR codes, promo codes and emails
+      const { data: flipped, error: updateError } = await supabaseAdmin
         .from("ticket_bookings")
         .update({ payment_status: "approved" })
-        .eq("id", id);
+        .eq("id", id)
+        .neq("payment_status", "approved")
+        .select("id");
 
       if (updateError) {
         return NextResponse.json({ error: updateError.message }, { status: 500 });
+      }
+      if (!flipped || flipped.length === 0) {
+        return NextResponse.json({ error: "Already approved" }, { status: 400 });
       }
 
       // Create one QR code per ticket, upload each, send individual emails

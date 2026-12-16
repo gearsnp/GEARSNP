@@ -26,6 +26,7 @@ interface Delivery {
   status: string;
   total: number;
   cod_amount: number | null;
+  prepaid_amount: number | null;
   gaaubesi_order_id: string;
   sent_to_delivery_at: string;
   created_at: string;
@@ -164,7 +165,7 @@ export default function DeliveriesPage() {
                     </TableCell>
                     <TableCell className="font-semibold">
                       {formatNepaliCurrency(
-                        parseFloat((delivery.cod_amount || delivery.total).toString())
+                        Math.max(0, Number(delivery.total) - Number(delivery.prepaid_amount || 0))
                       )}
                     </TableCell>
                     <TableCell>

@@ -110,7 +110,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         setCity(data.order.city);
         setOrderItems(data.order.order_items || []);
         setPrepaidAmount(data.order.prepaid_amount || 0);
-        setCodAmount(data.order.cod_amount || data.order.total);
+        // COD is whatever hasn't been prepaid (cod_amount column defaults to 0, so don't trust a 0)
+        setCodAmount(Math.max(0, Number(data.order.total) - Number(data.order.prepaid_amount || 0)));
         setDiscountAmount(data.order.discount_amount || 0);
       } else {
         toast.error("Failed to load order");
@@ -134,11 +135,11 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
       const result = await createGaaubesiOrder({
         branch: "HEAD OFFICE",
-        destination_branch: "BARDAGHAT",
+        destination_branch: city,
         receiver_name: customerName,
         receiver_address: shippingAddress,
         receiver_number: customerPhone,
-        cod_charge: codAmount || calculateTotal(),
+        cod_charge: Math.max(0, calculateTotal() - prepaidAmount),
         Package_access: "Can't Open",
         delivery_type: "Pickup",
         remarks: adminNote || "",

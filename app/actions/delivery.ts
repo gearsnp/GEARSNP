@@ -1,5 +1,7 @@
 "use server";
 
+import { checkStaff } from "@/lib/auth";
+
 const DELIVERY_API_BASE_URL = process.env.DELIVERY_API_BASE_URL || "https://testing.gaaubesi.com.np/api/v1";
 const DELIVERY_API_TOKEN = process.env.DELIVERY_API_TOKEN;
 
@@ -90,6 +92,12 @@ interface GaaubesiOrderResponse {
 
 export async function createGaaubesiOrder(data: GaaubesiOrderPayload): Promise<GaaubesiOrderResponse> {
   try {
+    // Server actions are publicly callable endpoints: only admin/staff may book couriers
+    const auth = await checkStaff();
+    if (!auth.ok) {
+      return { success: false, message: auth.error };
+    }
+
     if (!DELIVERY_API_TOKEN) {
       return {
         success: false,
