@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase/server";
 import { sendAdminBookingNotification } from "@/lib/email";
+import { revalidateEvents } from "@/lib/revalidate";
 
 // POST /api/ticket-bookings — create a booking (public)
 export async function POST(request: NextRequest) {
@@ -236,6 +237,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    revalidateEvents();
     return NextResponse.json(
       { success: true, booking_number: booking.booking_number, is_free: isFree },
       { status: 201 }

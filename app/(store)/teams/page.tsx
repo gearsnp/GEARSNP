@@ -1,8 +1,11 @@
-import { supabaseServer } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { TeamCard } from "@/components/store/TeamCard";
 
+
+// Served from cache, rebuilt at most once a minute (and right after admin edits)
+export const revalidate = 60;
 export default async function TeamsPage() {
-  const supabase = await supabaseServer();
+  const supabase = createPublicClient();
 
   // Fetch all teams with product counts
   const { data: teams } = await supabase

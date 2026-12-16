@@ -6,7 +6,7 @@ import { ShoppingCart, Search } from "lucide-react";
 
 const navLinks = [
   { href: "/", label: "Home" },
-  { href: "/products", label: "Shop" },
+  { href: "/shop", label: "Shop" },
   { href: "/teams", label: "Teams" },
   { href: "/events", label: "Events" },
 ];

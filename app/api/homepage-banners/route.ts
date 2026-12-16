@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
+import { prepareUpload, IMAGE_PRESETS, UPLOAD_CACHE_CONTROL } from "@/lib/image-optimizer";
+import { revalidateStore } from "@/lib/revalidate";
 
 // GET /api/homepage-banners — public, used by homepage
 export async function GET() {
@@ -44,7 +46,7 @@ export async function PATCH(request: NextRequest) {
     const updateData: Record<string, unknown> = {
       title: title ?? "",
       button_text: button_text || "Shop now",
-      button_link: button_link || "/products",
+      button_link: button_link || "/shop",
       updated_at: new Date().toISOString(),
     };
 
@@ -54,11 +56,16 @@ export async function PATCH(request: NextRequest) {
         process.env.SUPABASE_SERVICE_ROLE_KEY!
       );
       await supabaseAdmin.storage.createBucket("homepage-banners", { public: true }).catch(() => {});
-      const ext = image.name.split(".").pop() ?? "jpg";
-      const fileName = `banner-${position}-${Date.now()}.${ext}`;
+      // Compress/resize: raw phone or design-tool PNGs were ~2 MB each
+      const prepared = await prepareUpload(image, IMAGE_PRESETS.wideBanner);
+      const fileName = `banner-${position}-${Date.now()}.${prepared.ext}`;
       const { error: uploadError } = await supabaseAdmin.storage
         .from("homepage-banners")
-        .upload(fileName, image, { cacheControl: "3600", upsert: false });
+        .upload(fileName, prepared.body, {
+          contentType: prepared.contentType,
+          cacheControl: UPLOAD_CACHE_CONTROL,
+          upsert: false,
+        });
       if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 });
       const { data: { publicUrl } } = supabaseAdmin.storage
         .from("homepage-banners").getPublicUrl(fileName);
@@ -73,6 +80,7 @@ export async function PATCH(request: NextRequest) {
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    revalidateStore();
     return NextResponse.json(data);
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

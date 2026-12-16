@@ -70,7 +70,7 @@ export function ProductGallery({ images }: ProductGalleryProps) {
         <Image
           src={getImageBySize(images[selectedIndex], 'large')}
           alt={`Product image ${selectedIndex + 1}`}
-          fill
+          fill sizes="(max-width: 1024px) 100vw, 50vw"
           className="object-cover"
           priority
           onLoad={() => setImageLoading(false)}
@@ -118,7 +118,7 @@ export function ProductGallery({ images }: ProductGalleryProps) {
               <Image
                 src={getImageBySize(image, 'thumbnail')}
                 alt={`Thumbnail ${index + 1}`}
-                fill
+                fill sizes="96px"
                 className="object-cover"
                 loading="lazy"
               />

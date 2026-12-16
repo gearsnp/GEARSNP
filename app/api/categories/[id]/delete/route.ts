@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { revalidateStore } from "@/lib/revalidate";
 
 export async function DELETE(
   request: NextRequest,
@@ -36,6 +37,7 @@ export async function DELETE(
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    revalidateStore();
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json(

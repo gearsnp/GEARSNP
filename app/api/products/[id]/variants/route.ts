@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { revalidateStore } from "@/lib/revalidate";
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -75,7 +76,7 @@ export async function POST(
         product_id: id,
         size: v.size,
         stock: v.stock || 0,
-        price_modifier: v.price_modifier || 0,
+        price_modifier: 0, // all sizes share the product price
         is_active: v.is_active !== false,
       }));
 
@@ -88,6 +89,7 @@ export async function POST(
       }
     }
 
+    revalidateStore();
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json(

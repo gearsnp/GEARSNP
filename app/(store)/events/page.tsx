@@ -1,13 +1,16 @@
 import Link from "next/link";
 import Image from "next/image";
-import { supabaseServer } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { formatNepaliCurrency } from "@/lib/utils";
 import { Calendar, MapPin, Ticket, ArrowRight, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
+
+// Served from cache, rebuilt at most once a minute (and right after admin edits)
+export const revalidate = 60;
 export default async function EventsPage() {
-  const supabase = await supabaseServer();
+  const supabase = createPublicClient();
 
   const { data: events } = await supabase
     .from("events")
@@ -101,7 +104,7 @@ function EventCard({
             <Image
               src={event.banner_image_url}
               alt={event.title}
-              fill
+              fill sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
               className="object-cover"
             />
             {!isPast && event.is_ticketed && (

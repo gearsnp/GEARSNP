@@ -1,20 +1,32 @@
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { supabaseServer } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { formatNepaliCurrency } from "@/lib/utils";
 import { Calendar, MapPin, Ticket, Clock, ArrowLeft, Users, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { createClient } from "@supabase/supabase-js";
 
+
+// Served from cache, rebuilt at most once a minute (and right after admin edits)
+export const revalidate = 60;
+
+// Pre-build every active event page; new ones are built on first visit, then cached
+export async function generateStaticParams() {
+  const { data } = await createPublicClient()
+    .from("events")
+    .select("slug")
+    .eq("is_active", true);
+  return (data ?? []).map(({ slug }) => ({ slug }));
+}
 export default async function EventDetailPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = await supabaseServer();
+  const supabase = createPublicClient();
 
   const { data: event } = await supabase
     .from("events")
@@ -64,7 +76,7 @@ export default async function EventDetailPage({
           <Image
             src={event.banner_image_url}
             alt={event.title}
-            fill
+            fill sizes="100vw"
             className="object-cover"
             priority
           />

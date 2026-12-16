@@ -1,17 +1,29 @@
 import { notFound } from "next/navigation";
-import { supabaseServer } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { ProductCard } from "@/components/store/ProductCard";
 import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
+
+// Served from cache, rebuilt at most once a minute (and right after admin edits)
+export const revalidate = 60;
+
+// Pre-build every active team page; new ones are built on first visit, then cached
+export async function generateStaticParams() {
+  const { data } = await createPublicClient()
+    .from("teams")
+    .select("slug")
+    .eq("is_active", true);
+  return (data ?? []).map(({ slug }) => ({ slug }));
+}
 export default async function TeamDetailPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const supabase = await supabaseServer();
+  const supabase = createPublicClient();
   const { slug } = await params;
 
   // Fetch team data
@@ -66,7 +78,7 @@ export default async function TeamDetailPage({
                 <Image
                   src={team.logo_url}
                   alt={team.name}
-                  fill
+                  fill sizes="160px"
                   className="object-contain"
                 />
               </div>

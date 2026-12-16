@@ -48,7 +48,7 @@ type PromoBannerState = {
 const defaultBanner = (): PromoBannerState => ({
   title: "",
   button_text: "Shop now",
-  button_link: "/products",
+  button_link: "/shop",
   image: null,
   preview: "",
   saving: false,
@@ -144,7 +144,7 @@ export default function SettingsPage() {
                 ...next[idx],
                 title: b.title ?? "",
                 button_text: b.button_text ?? "Shop now",
-                button_link: b.button_link ?? "/products",
+                button_link: b.button_link ?? "/shop",
                 preview: b.image_url ?? "",
               };
             }
@@ -714,7 +714,7 @@ export default function SettingsPage() {
                       <Input
                         value={b.button_link}
                         onChange={(e) => updateBanner(idx, { button_link: e.target.value })}
-                        placeholder="/products"
+                        placeholder="/shop"
                         disabled={b.saving}
                       />
                     </div>

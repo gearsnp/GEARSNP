@@ -88,14 +88,6 @@ export function ManageSizesDialog({ product, open, onOpenChange, onSuccess }: Ma
     );
   };
 
-  const handlePriceModifierChange = (size: string, modifier: number) => {
-    setVariants(
-      variants.map((v) =>
-        v.size === size ? { ...v, price_modifier: modifier } : v
-      )
-    );
-  };
-
   const handleSubmit = async () => {
     if (!product) return;
 
@@ -192,7 +184,7 @@ export function ManageSizesDialog({ product, open, onOpenChange, onSuccess }: Ma
                   })}
                 </div>
 
-                {/* Stock & Price Inputs for Selected Sizes */}
+                {/* Stock per selected size (all sizes share the product price) */}
                 {variants.length > 0 && (
                   <div className="space-y-3 pt-4 border-t">
                     <div className="flex items-center justify-between">
@@ -203,7 +195,7 @@ export function ManageSizesDialog({ product, open, onOpenChange, onSuccess }: Ma
                       .map((variant) => (
                         <div
                           key={variant.size}
-                          className="grid grid-cols-[60px_1fr_1fr_auto_auto] gap-3 items-end"
+                          className="grid grid-cols-[60px_1fr_auto_auto] gap-3 items-end"
                         >
                           <div className="font-semibold text-center bg-muted px-2 py-1 rounded h-9 flex items-center justify-center">
                             {variant.size}
@@ -223,25 +215,6 @@ export function ManageSizesDialog({ product, open, onOpenChange, onSuccess }: Ma
                               disabled={loading}
                             />
                           </div>
-                          <div>
-                            <Label htmlFor={`modifier-${variant.size}`} className="text-xs">
-                              Price +/- (NPR)
-                            </Label>
-                            <Input
-                              id={`modifier-${variant.size}`}
-                              type="number"
-                              step="0.01"
-                              value={variant.price_modifier}
-                              onChange={(e) =>
-                                handlePriceModifierChange(
-                                  variant.size,
-                                  parseFloat(e.target.value) || 0
-                                )
-                              }
-                              disabled={loading}
-                              placeholder="0.00"
-                            />
-                          </div>
                           <Button
                             type="button"
                             variant="outline"
@@ -254,14 +227,13 @@ export function ManageSizesDialog({ product, open, onOpenChange, onSuccess }: Ma
                                     : {
                                         ...v,
                                         stock: variant.stock,
-                                        price_modifier: variant.price_modifier,
                                       }
                                 )
                               );
                               toast.success(`Copied to all other sizes`);
                             }}
                             disabled={loading}
-                            title="Copy stock & price to all sizes"
+                            title="Copy stock to all sizes"
                             className="h-9 w-9"
                           >
                             <svg
@@ -296,7 +268,7 @@ export function ManageSizesDialog({ product, open, onOpenChange, onSuccess }: Ma
 
                 {variants.length === 0 && (
                   <p className="text-sm text-muted-foreground text-center py-4">
-                    Select sizes above to configure stock and pricing
+                    Select sizes above to configure stock
                   </p>
                 )}
               </div>
@@ -314,7 +286,7 @@ export function ManageSizesDialog({ product, open, onOpenChange, onSuccess }: Ma
 
           {!hasSizes && (
             <div className="bg-muted p-4 rounded text-sm text-muted-foreground">
-              Enable &quot;has size variants&quot; to manage different sizes with individual stock levels and pricing.
+              Enable &quot;has size variants&quot; to manage stock separately for each size. All sizes use the product&apos;s price.
             </div>
           )}
         </div>

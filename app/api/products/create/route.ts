@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/image-optimizer";
+import { revalidateStore } from "@/lib/revalidate";
 
 export async function POST(request: NextRequest) {
   try {
@@ -142,6 +143,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    revalidateStore();
     return NextResponse.json(product, { status: 201 });
   } catch {
     return NextResponse.json(

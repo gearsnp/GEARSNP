@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { supabaseServer } from "@/lib/supabase/server";
+import { cache } from "react";
+import { createPublicClient } from "@/lib/supabase/public";
 import { ProductGallery } from "@/components/store/ProductGallery";
 import { ProductInfo } from "@/components/store/ProductInfo";
 import { Price } from "@/components/store/Price";
@@ -11,14 +12,39 @@ import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  const supabase = await supabaseServer();
-  const { slug } = await params;
-  const { data: product } = await supabase
+// Served from cache, rebuilt at most once a minute, right after admin edits,
+// and whenever an order changes this product's stock
+export const revalidate = 60;
+
+// Pre-build every active product page; new ones are built on first visit, then cached
+export async function generateStaticParams() {
+  const { data } = await createPublicClient()
     .from("products")
-    .select("name, description")
+    .select("slug")
+    .eq("is_active", true);
+  return (data ?? []).map(({ slug }) => ({ slug }));
+}
+
+// One query per render, shared by generateMetadata and the page
+const getProduct = cache(async (slug: string) => {
+  const { data } = await createPublicClient()
+    .from("products")
+    .select(`
+      *,
+      team:teams(*),
+      category:categories(*),
+      product_images(image_url, sort_order),
+      product_variants(*)
+    `)
     .eq("slug", slug)
+    .eq("is_active", true)
     .single();
+  return data;
+});
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const product = await getProduct(slug);
 
   return {
     title: product?.name || "Product",
@@ -31,24 +57,12 @@ export default async function ProductDetailPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const supabase = await supabaseServer();
+  const supabase = createPublicClient();
   const { slug } = await params;
 
-  // Fetch product with all related data
-  const { data: product, error } = await supabase
-    .from("products")
-    .select(`
-      *,
-      team:teams(*),
-      category:categories(*),
-      product_images(image_url, sort_order),
-      product_variants(*)
-    `)
-    .eq("slug", slug)
-    .eq("is_active", true)
-    .single();
+  const product = await getProduct(slug);
 
-  if (error || !product) {
+  if (!product) {
     notFound();
   }
 

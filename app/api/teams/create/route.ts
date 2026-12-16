@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { revalidateStore } from "@/lib/revalidate";
+import { prepareUpload, IMAGE_PRESETS, UPLOAD_CACHE_CONTROL } from "@/lib/image-optimizer";
 
 export async function POST(request: NextRequest) {
   try {
@@ -35,14 +37,16 @@ export async function POST(request: NextRequest) {
 
     // Upload logo if provided
     if (logoFile) {
-      const fileExt = logoFile.name.split(".").pop();
+      const prepared = await prepareUpload(logoFile, IMAGE_PRESETS.logo);
+      const fileExt = prepared.ext;
       const fileName = `${Date.now()}.${fileExt}`;
       const filePath = `team-logos/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from("team-logos")
-        .upload(filePath, logoFile, {
-          cacheControl: "3600",
+        .upload(filePath, prepared.body, {
+          contentType: prepared.contentType,
+          cacheControl: UPLOAD_CACHE_CONTROL,
           upsert: false,
         });
 
@@ -76,6 +80,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    revalidateStore();
     return NextResponse.json(data, { status: 201 });
   } catch {
     return NextResponse.json(

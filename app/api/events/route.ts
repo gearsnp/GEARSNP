@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase/server';
+import { revalidateStore } from "@/lib/revalidate";
 
 // GET /api/events - Fetch all active events
 export async function GET(request: Request) {
@@ -50,6 +51,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    revalidateStore();
     return NextResponse.json({ event: data }, { status: 201 });
   } catch {
     return NextResponse.json(

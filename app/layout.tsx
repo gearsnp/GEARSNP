@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
-import { supabaseServer } from "@/lib/supabase/server";
+import { getSiteSettings } from "@/lib/settings";
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css";
 
@@ -30,12 +30,7 @@ const geistMono = Geist_Mono({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-  const supabase = await supabaseServer();
-  const { data: settings } = await supabase
-    .from("settings")
-    .select("site_name, favicon_url, og_image_url")
-    .eq("id", 1)
-    .single();
+  const settings = await getSiteSettings();
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gearsnp.com";
   const ogImage = settings?.og_image_url || `${siteUrl}/og-image.jpg`;
@@ -77,12 +72,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const supabase = await supabaseServer();
-  const { data: settings } = await supabase
-    .from("settings")
-    .select("primary_color, secondary_color")
-    .eq("id", 1)
-    .single();
+  const settings = await getSiteSettings();
 
   const primaryColor = settings?.primary_color || "#dc2626";
   const secondaryColor = settings?.secondary_color || "#3b82f6";

@@ -124,6 +124,27 @@ export const IMAGE_PRESETS = {
     quality: 90,
     format: 'webp' as const,
   },
+  // Homepage / hero banners - full width, any height
+  wideBanner: {
+    maxWidth: 1920,
+    maxHeight: 1920,
+    quality: 80,
+    format: 'webp' as const,
+  },
+  // Social sharing preview (WhatsApp/Facebook): JPEG is the safest format
+  og: {
+    maxWidth: 1200,
+    maxHeight: 1200,
+    quality: 82,
+    format: 'jpeg' as const,
+  },
+  // Payment QR codes: lossless so they stay scannable
+  qr: {
+    maxWidth: 1000,
+    maxHeight: 1000,
+    quality: 100,
+    format: 'png' as const,
+  },
   // Event banners - wide format
   banner: {
     maxWidth: 1920,
@@ -132,3 +153,30 @@ export const IMAGE_PRESETS = {
     format: 'webp' as const,
   },
 };
+
+/** Cache uploaded files for a year: every upload gets a new, unique file name. */
+export const UPLOAD_CACHE_CONTROL = "31536000";
+
+/**
+ * Prepares an uploaded image for storage: compresses and resizes it with the given
+ * preset. SVG, ICO and GIF files are stored unchanged (sharp would break or flatten them).
+ * Returns the bytes to upload, the file extension and the content type.
+ */
+export async function prepareUpload(
+  file: File,
+  preset: ImageOptimizeOptions
+): Promise<{ body: Buffer | File; ext: string; contentType: string }> {
+  const originalExt = (file.name.split(".").pop() || "bin").toLowerCase();
+  const passthrough = ["svg", "ico", "gif"].includes(originalExt) || !file.type.startsWith("image/");
+  if (passthrough) {
+    return { body: file, ext: originalExt, contentType: file.type || "application/octet-stream" };
+  }
+  try {
+    const { buffer, fileName, contentType } = await optimizeImage(file, preset);
+    return { body: buffer, ext: fileName.split(".").pop() || originalExt, contentType };
+  } catch (error) {
+    // Unreadable by sharp (e.g. unusual format): store the original rather than fail the save
+    console.error("Image optimization failed, storing original:", error);
+    return { body: file, ext: originalExt, contentType: file.type || "application/octet-stream" };
+  }
+}

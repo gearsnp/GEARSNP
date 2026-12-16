@@ -1,76 +1,71 @@
 import Link from "next/link";
 import Image from "next/image";
-import { supabaseServer } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
+import { getSiteSettings } from "@/lib/settings";
 import { ProductCard } from "@/components/store/ProductCard";
 import { TeamCard } from "@/components/store/TeamCard";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, TrendingUp, Trophy, Calendar, MapPin, Ticket } from "lucide-react";
 
+// Served from cache, rebuilt at most once a minute (and right after admin edits)
+export const revalidate = 60;
+
 export default async function HomePage() {
-  const supabase = await supabaseServer();
+  const supabase = createPublicClient();
 
-  // Fetch settings for hero banner and branding
-  const { data: settings } = await supabase
-    .from("settings")
-    .select("site_name, logo_url, banner_image_url, primary_color, hero_title, promo_text, show_hero_banner")
-    .eq("id", 1)
-    .single();
-  // Fetch featured products, fallback to latest if none featured
-  let { data: featuredProducts} = await supabase
-    .from("products")
-    .select(`
-      *,
-      teams!inner(*),
-      product_images(image_url, sort_order)
-    `)
-    .eq("is_featured", true)
-    .eq("is_active", true)
-    .order("created_at", { ascending: false })
-    .limit(8);
+  const productSelect = `
+    *,
+    teams!inner(*),
+    product_images(image_url, sort_order)
+  `;
 
-  // If no featured products, get latest products
-  if (!featuredProducts || featuredProducts.length === 0) {
-    const { data: latestProducts, error: latestError } = await supabase
+  // All homepage data in parallel (one round trip instead of six in a row)
+  const [
+    settings,
+    { data: featured },
+    { data: latestProducts },
+    { data: homepageBanners },
+    { data: upcomingEvents },
+    { data: teams },
+  ] = await Promise.all([
+    getSiteSettings(),
+    supabase
       .from("products")
-      .select(`
-        *,
-        teams!inner(*),
-        product_images(image_url, sort_order)
-      `)
+      .select(productSelect)
+      .eq("is_featured", true)
       .eq("is_active", true)
       .order("created_at", { ascending: false })
-      .limit(8);
-    
-    console.log('Latest query error:', latestError);
-    console.log('Latest Products:', latestProducts?.length || 0);
-    featuredProducts = latestProducts;
-  }
+      .limit(8),
+    // Fallback when nothing is featured
+    supabase
+      .from("products")
+      .select(productSelect)
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .limit(8),
+    supabase
+      .from("homepage_banners")
+      .select("*")
+      .eq("is_active", true)
+      .order("position"),
+    supabase
+      .from("events")
+      .select("id, title, slug, description, location, event_date, banner_image_url, is_ticketed, ticket_price")
+      .eq("is_active", true)
+      .gte("event_date", new Date().toISOString())
+      .order("event_date", { ascending: true })
+      .limit(3),
+    supabase
+      .from("teams")
+      .select(`
+        *,
+        products:products(count)
+      `)
+      .eq("is_active", true)
+      .order("name"),
+  ]);
 
-  // Fetch homepage promotional banners
-  const { data: homepageBanners } = await supabase
-    .from("homepage_banners")
-    .select("*")
-    .eq("is_active", true)
-    .order("position");
-
-  // Fetch upcoming events (max 3)
-  const { data: upcomingEvents } = await supabase
-    .from("events")
-    .select("id, title, slug, description, location, event_date, banner_image_url, is_ticketed, ticket_price")
-    .eq("is_active", true)
-    .gte("event_date", new Date().toISOString())
-    .order("event_date", { ascending: true })
-    .limit(3);
-
-  // Fetch all teams with product counts
-  const { data: teams } = await supabase
-    .from("teams")
-    .select(`
-      *,
-      products:products(count)
-    `)
-    .eq("is_active", true)
-    .order("name");
+  const featuredProducts = featured && featured.length > 0 ? featured : latestProducts;
 
   const teamsWithCount = teams?.map(team => ({
     ...team,
@@ -97,7 +92,7 @@ export default async function HomePage() {
           <Image
             src={settings.banner_image_url}
             alt="Hero Banner"
-            fill
+            fill sizes="100vw"
             className="object-cover"
             priority
           />
@@ -163,7 +158,7 @@ export default async function HomePage() {
                 <Image
                   src={banner.image_url}
                   alt={banner.title || `Banner ${banner.position}`}
-                  fill
+                  fill sizes="(max-width: 640px) 100vw, 50vw"
                   className="object-cover transition-transform duration-500 group-hover:scale-105"
                 />
               )}
@@ -258,7 +253,7 @@ export default async function HomePage() {
                           <Image
                             src={event.banner_image_url}
                             alt={event.title}
-                            fill
+                            fill sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                             className="object-cover group-hover:scale-105 transition-transform duration-300"
                           />
                         ) : (

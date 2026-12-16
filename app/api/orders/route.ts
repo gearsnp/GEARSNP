@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { supabaseServer } from '@/lib/supabase/server';
-import { sendOrderConfirmationEmail } from '@/lib/email';
+import { sendOrderConfirmationEmail, sendAdminOrderNotification } from '@/lib/email';
 import { createClient } from "@supabase/supabase-js";
 import { DELIVERY_RATES } from "@/lib/delivery-rates";
 import { normalizePromoCode } from "@/lib/utils";
@@ -102,7 +103,7 @@ export async function POST(request: Request) {
     const productIds = [...new Set(itemInputs.map(i => i.productId))];
     const { data: products, error: productsError } = await supabaseAdmin
       .from("products")
-      .select("id, name, base_price, free_delivery, has_sizes, is_active")
+      .select("id, name, slug, base_price, free_delivery, has_sizes, is_active")
       .in("id", productIds);
 
     if (productsError || !products) {
@@ -322,36 +323,65 @@ export async function POST(request: Request) {
       }
     }
 
-    // Send order confirmation email
-    if (customer_email) {
-      try {
-        await sendOrderConfirmationEmail({
-          orderNumber: order.order_number,
-          customerName: customer_name,
-          customerEmail: customer_email,
-          customerPhone: customer_phone,
-          city,
-          address,
-          landmark,
-          orderNote: order_note,
-          items: resolvedItems.map(item => ({
-            name: item.name,
-            price: item.unit_price,
-            quantity: item.quantity,
-            size: item.size || null,
-            image_url: item.image_url || null,
-          })),
-          subtotal,
-          deliveryCharge: delivery_charge,
-          discount: promo_discount,
-          promoCode: validated_promo_code,
-          total,
-          createdAt: order.created_at,
-        });
-      } catch (emailError) {
-        console.error("Failed to send order confirmation email:", emailError);
-      }
+    // Stock changed: refresh the cached pages of the products in this order
+    for (const product of products) {
+      if (product.slug) revalidatePath(`/products/${product.slug}`);
     }
+
+    // Emails go out after the response is sent, so the customer isn't kept waiting
+    after(async () => {
+      if (customer_email) {
+        try {
+          await sendOrderConfirmationEmail({
+            orderNumber: order.order_number,
+            customerName: customer_name,
+            customerEmail: customer_email,
+            customerPhone: customer_phone,
+            city,
+            address,
+            landmark,
+            orderNote: order_note,
+            items: resolvedItems.map(item => ({
+              name: item.name,
+              price: item.unit_price,
+              quantity: item.quantity,
+              size: item.size || null,
+              image_url: item.image_url || null,
+            })),
+            subtotal,
+            deliveryCharge: delivery_charge,
+            discount: promo_discount,
+            promoCode: validated_promo_code,
+            total,
+            createdAt: order.created_at,
+          });
+        } catch (emailError) {
+          console.error("Failed to send order confirmation email:", emailError);
+        }
+      }
+
+      // Tell the shop owner about the new order
+      await sendAdminOrderNotification({
+        orderNumber: order.order_number,
+        customerName: customer_name,
+        customerPhone: customer_phone,
+        customerEmail: customer_email || null,
+        shippingAddress: shipping_address,
+        city,
+        items: resolvedItems.map(item => ({
+          product_name: item.name,
+          quantity: item.quantity,
+          unit_price: item.unit_price,
+          size: item.size || null,
+        })),
+        subtotal,
+        shippingFee: delivery_charge,
+        discountAmount: promo_discount,
+        total,
+        notes: orderNotes || null,
+        createdAt: new Date(order.created_at).toLocaleString("en-NP", { timeZone: "Asia/Kathmandu" }),
+      });
+    });
 
     return NextResponse.json({
       success: true,

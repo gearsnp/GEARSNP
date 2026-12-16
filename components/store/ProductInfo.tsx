@@ -67,7 +67,7 @@ export function ProductInfo({ product, sizes }: ProductInfoProps) {
           {product.free_delivery && (
             <Badge className="bg-green-600">Free Delivery</Badge>
           )}
-          {product.stock === 0 && (
+          {product.stock <= 0 && (
             <Badge variant="secondary">Out of Stock</Badge>
           )}
           {product.category && (
@@ -96,7 +96,7 @@ export function ProductInfo({ product, sizes }: ProductInfoProps) {
       </div>
 
       {/* Stock Status */}
-      {product.stock > 0 && product.stock <= 10 && (
+      {!product.has_sizes && product.stock > 0 && product.stock <= 10 && (
         <p className="text-sm text-orange-600">
           Only {product.stock} left in stock!
         </p>

@@ -1,17 +1,29 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { supabaseServer } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@supabase/supabase-js";
 import TicketBookingForm from "@/components/store/TicketBookingForm";
 import { ArrowLeft, Calendar, MapPin, Clock } from "lucide-react";
 
+
+// Served from cache, rebuilt at most once a minute (and right after admin edits)
+export const revalidate = 60;
+
+// Pre-build every active event page; new ones are built on first visit, then cached
+export async function generateStaticParams() {
+  const { data } = await createPublicClient()
+    .from("events")
+    .select("slug")
+    .eq("is_active", true);
+  return (data ?? []).map(({ slug }) => ({ slug }));
+}
 export default async function BookTicketPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = await supabaseServer();
+  const supabase = createPublicClient();
 
   const { data: event } = await supabase
     .from("events")

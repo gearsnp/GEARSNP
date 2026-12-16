@@ -17,6 +17,8 @@ interface CartItem {
   quantity: number;
   size: string | null;
   image_url: string | null;
+  /** Stock for this product/size when it was added; older carts may not have it */
+  max_stock?: number;
 }
 
 export default function CartPage() {
@@ -120,7 +122,7 @@ export default function CartPage() {
                           <Image
                             src={getImageBySize(item.image_url, 'thumbnail')}
                             alt={item.name}
-                            fill
+                            fill sizes="96px"
                             className="object-cover"
                           />
                         ) : (
@@ -164,6 +166,7 @@ export default function CartPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                            disabled={item.max_stock !== undefined && item.quantity >= item.max_stock}
                           >
                             <Plus className="h-3 w-3" />
                           </Button>

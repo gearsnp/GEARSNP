@@ -1,4 +1,4 @@
-import { supabaseServer } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { ProductCard } from "@/components/store/ProductCard";
 import { ShopFilters } from "@/components/store/ShopFilters";
 import { ShopPagination } from "@/components/store/ShopPagination";
@@ -18,7 +18,7 @@ export default async function ShopPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const supabase = await supabaseServer();
+  const supabase = createPublicClient();
   const params = await searchParams;
   const page = parseInt(params.page || "1");
   const offset = (page - 1) * ITEMS_PER_PAGE;
@@ -50,10 +50,10 @@ export default async function ShopPage({
   // Apply sorting
   switch (params.sort) {
     case "price-asc":
-      query = query.order("price", { ascending: true });
+      query = query.order("base_price", { ascending: true });
       break;
     case "price-desc":
-      query = query.order("price", { ascending: false });
+      query = query.order("base_price", { ascending: false });
       break;
     case "name":
       query = query.order("name", { ascending: true });
@@ -65,20 +65,20 @@ export default async function ShopPage({
   // Apply pagination
   query = query.range(offset, offset + ITEMS_PER_PAGE - 1);
 
-  const { data: products, count } = await query;
-
-  // Fetch categories and teams for filters
-  const { data: categories } = await supabase
-    .from("categories")
-    .select("*")
-    .eq("is_active", true)
-    .order("name");
-
-  const { data: teams } = await supabase
-    .from("teams")
-    .select("id, name, slug")
-    .eq("is_active", true)
-    .order("name");
+  // Products and the filter lists in parallel
+  const [{ data: products, count }, { data: categories }, { data: teams }] = await Promise.all([
+    query,
+    supabase
+      .from("categories")
+      .select("*")
+      .eq("is_active", true)
+      .order("name"),
+    supabase
+      .from("teams")
+      .select("id, name, slug")
+      .eq("is_active", true)
+      .order("name"),
+  ]);
 
   const totalPages = count ? Math.ceil(count / ITEMS_PER_PAGE) : 0;
 

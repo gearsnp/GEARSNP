@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { revalidateStore } from "@/lib/revalidate";
 
 export async function POST(
   request: NextRequest,
@@ -46,6 +47,7 @@ export async function POST(
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    revalidateStore();
     return NextResponse.json(data);
   } catch {
     return NextResponse.json(

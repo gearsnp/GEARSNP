@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { revalidateStore } from "@/lib/revalidate";
+import { prepareUpload, IMAGE_PRESETS, UPLOAD_CACHE_CONTROL } from "@/lib/image-optimizer";
 
 // GET /api/settings - Get settings
 export async function GET() {
@@ -73,14 +75,16 @@ export async function PATCH(request: NextRequest) {
       // Handle banner image upload if provided
       const banner_image = formData.get("banner_image") as File | null;
       if (banner_image && banner_image.size > 0) {
-        const fileExt = banner_image.name.split(".").pop();
+        const prepared = await prepareUpload(banner_image, IMAGE_PRESETS.wideBanner);
+        const fileExt = prepared.ext;
         const fileName = `banner-${Date.now()}.${fileExt}`;
         const filePath = `${fileName}`;
 
         const { error: uploadError } = await supabase.storage
           .from("event-banners")
-          .upload(filePath, banner_image, {
-            cacheControl: "3600",
+          .upload(filePath, prepared.body, {
+            contentType: prepared.contentType,
+            cacheControl: UPLOAD_CACHE_CONTROL,
             upsert: true,
           });
 
@@ -96,14 +100,16 @@ export async function PATCH(request: NextRequest) {
       // Handle logo upload if provided
       const logo_image = formData.get("logo_image") as File | null;
       if (logo_image && logo_image.size > 0) {
-        const fileExt = logo_image.name.split(".").pop();
+        const prepared = await prepareUpload(logo_image, IMAGE_PRESETS.logo);
+        const fileExt = prepared.ext;
         const fileName = `logo-${Date.now()}.${fileExt}`;
         const filePath = `${fileName}`;
 
         const { error: uploadError } = await supabase.storage
           .from("team-logos")
-          .upload(filePath, logo_image, {
-            cacheControl: "3600",
+          .upload(filePath, prepared.body, {
+            contentType: prepared.contentType,
+            cacheControl: UPLOAD_CACHE_CONTROL,
             upsert: true,
           });
 
@@ -126,7 +132,7 @@ export async function PATCH(request: NextRequest) {
         const { error: uploadError } = await supabase.storage
           .from("team-logos")
           .upload(filePath, favicon_image, {
-            cacheControl: "3600",
+            cacheControl: UPLOAD_CACHE_CONTROL,
             upsert: true,
           });
 
@@ -142,14 +148,16 @@ export async function PATCH(request: NextRequest) {
       // Handle OG image upload if provided
       const og_image = formData.get("og_image") as File | null;
       if (og_image && og_image.size > 0) {
-        const fileExt = og_image.name.split(".").pop();
+        const prepared = await prepareUpload(og_image, IMAGE_PRESETS.og);
+        const fileExt = prepared.ext;
         const fileName = `og-image-${Date.now()}.${fileExt}`;
         const filePath = `${fileName}`;
 
         const { error: uploadError } = await supabase.storage
           .from("event-banners")
-          .upload(filePath, og_image, {
-            cacheControl: "3600",
+          .upload(filePath, prepared.body, {
+            contentType: prepared.contentType,
+            cacheControl: UPLOAD_CACHE_CONTROL,
             upsert: true,
           });
 
@@ -174,6 +182,7 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: error.message }, { status: 400 });
       }
 
+      revalidateStore();
       return NextResponse.json(data);
     } else {
       // Handle JSON (without image upload)
@@ -194,6 +203,7 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: error.message }, { status: 400 });
       }
 
+      revalidateStore();
       return NextResponse.json(data);
     }
   } catch (error) {

@@ -83,6 +83,7 @@ interface EditProductDialogProps {
     is_featured: boolean;
     is_active: boolean;
     free_delivery?: boolean;
+    has_sizes?: boolean;
     hero_image_url: string | null;
   };
 }
@@ -436,9 +437,14 @@ export function EditProductDialog({ product }: EditProductDialogProps) {
                         {...field}
                         type="number"
                         placeholder="100"
-                        disabled={loading}
+                        disabled={loading || product.has_sizes}
                       />
                     </FormControl>
+                    {product.has_sizes && (
+                      <p className="text-xs text-muted-foreground">
+                        Total of all sizes. Change stock per size with Manage Sizes.
+                      </p>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}

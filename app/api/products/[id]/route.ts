@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/image-optimizer";
+import { revalidateStore } from "@/lib/revalidate";
 
 // PATCH /api/products/[id] - Update product
 export async function PATCH(
@@ -51,6 +52,7 @@ export async function PATCH(
         return NextResponse.json({ error: error.message }, { status: 400 });
       }
 
+      revalidateStore();
       return NextResponse.json(data);
     }
 
@@ -217,6 +219,7 @@ export async function PATCH(
       }
     }
 
+    revalidateStore();
     return NextResponse.json(data);
   } catch (error) {
     return NextResponse.json(

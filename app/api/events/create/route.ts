@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { revalidateStore } from "@/lib/revalidate";
+import { prepareUpload, IMAGE_PRESETS, UPLOAD_CACHE_CONTROL } from "@/lib/image-optimizer";
 
 export async function POST(request: NextRequest) {
   try {
@@ -60,14 +62,16 @@ export async function POST(request: NextRequest) {
 
     // Handle banner image upload
     if (banner_image && banner_image.size > 0) {
-      const fileExt = banner_image.name.split(".").pop();
+      const prepared = await prepareUpload(banner_image, IMAGE_PRESETS.wideBanner);
+      const fileExt = prepared.ext;
       const fileName = `${slug}-${Date.now()}.${fileExt}`;
       const filePath = `${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from("event-banners")
-        .upload(filePath, banner_image, {
-          cacheControl: "3600",
+        .upload(filePath, prepared.body, {
+          contentType: prepared.contentType,
+          cacheControl: UPLOAD_CACHE_CONTROL,
           upsert: false,
         });
 
@@ -82,11 +86,12 @@ export async function POST(request: NextRequest) {
 
     // Handle payment QR upload
     if (is_ticketed && payment_qr && payment_qr.size > 0) {
-      const fileExt = payment_qr.name.split(".").pop();
+      const prepared = await prepareUpload(payment_qr, IMAGE_PRESETS.qr);
+      const fileExt = prepared.ext;
       const fileName = `qr-${slug}-${Date.now()}.${fileExt}`;
       const { error: qrUploadError } = await supabase.storage
         .from("event-banners")
-        .upload(fileName, payment_qr, { cacheControl: "3600", upsert: false });
+        .upload(fileName, prepared.body, { contentType: prepared.contentType, cacheControl: UPLOAD_CACHE_CONTROL, upsert: false });
       if (qrUploadError) throw qrUploadError;
       const { data: { publicUrl } } = supabase.storage.from("event-banners").getPublicUrl(fileName);
       eventData.payment_qr_url = publicUrl;
@@ -103,6 +108,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    revalidateStore();
     return NextResponse.json(data);
   } catch (error) {
     return NextResponse.json(

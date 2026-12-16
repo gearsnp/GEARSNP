@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabase/server";
+import { revalidateEvents } from "@/lib/revalidate";
 
 // PATCH /api/ticket-bookings/[id] — admin: approve, reject, or mark used
 export async function PATCH(
@@ -161,6 +162,7 @@ export async function PATCH(
         console.error("Ticket email error (non-fatal):", emailErr);
       }
 
+      revalidateEvents();
       return NextResponse.json({ success: true });
     }
 
@@ -171,6 +173,7 @@ export async function PATCH(
         .eq("id", id);
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      revalidateEvents();
       return NextResponse.json({ success: true });
     }
 
@@ -195,6 +198,7 @@ export async function PATCH(
         .eq("id", id);
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      revalidateEvents();
       return NextResponse.json({ success: true });
     }
 
